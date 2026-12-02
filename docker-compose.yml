@@ -1,0 +1,65 @@
+services:
+  db:
+    image: postgres:15-alpine
+    container_name: estela-db
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-estela}
+      POSTGRES_USER: ${POSTGRES_USER:-estela}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-estela}
+    ports:
+      - "${DB_PORT:-5432}:5432"
+    volumes:
+      - estela_db_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-estela} -d ${POSTGRES_DB:-estela}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    networks:
+      - estela-network
+    restart: unless-stopped
+
+  core:
+    build:
+      context: ./Estela-Core
+      dockerfile: Dockerfile
+    container_name: estela-core
+    environment:
+      DB_URL: jdbc:postgresql://db:5432/${POSTGRES_DB:-estela}
+      DB_USER: ${POSTGRES_USER:-estela}
+      DB_PASSWORD: ${POSTGRES_PASSWORD:-estela}
+      APP_CORS_ALLOWED_ORIGINS: ${APP_CORS_ALLOWED_ORIGINS:-http://localhost:${STORE_PORT:-8081},http://127.0.0.1:${STORE_PORT:-8081}}
+      APP_SEED_ENABLED: ${APP_SEED_ENABLED:-true}
+      APP_SEED_ADMIN_EMAIL: ${APP_SEED_ADMIN_EMAIL:-admin@estela.cl}
+      APP_SEED_ADMIN_PASSWORD: ${APP_SEED_ADMIN_PASSWORD:-Admin123!}
+      APP_SEED_CLIENT_EMAIL: ${APP_SEED_CLIENT_EMAIL:-cliente@estela.cl}
+      APP_SEED_CLIENT_PASSWORD: ${APP_SEED_CLIENT_PASSWORD:-Cliente123!}
+    ports:
+      - "${CORE_PORT:-8080}:8080"
+    depends_on:
+      db:
+        condition: service_healthy
+    networks:
+      - estela-network
+    restart: unless-stopped
+
+  store:
+    build:
+      context: ./Estela-Store
+      dockerfile: Dockerfile
+    container_name: estela-store
+    ports:
+      - "${STORE_PORT:-8081}:80"
+    depends_on:
+      - core
+    networks:
+      - estela-network
+    restart: unless-stopped
+
+volumes:
+  estela_db_data:
+
+networks:
+  estela-network:
+    driver: bridge
+    name: estela-network
